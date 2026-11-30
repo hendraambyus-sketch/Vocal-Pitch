@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Vocal Pitch</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Vocal Pitch</h1>
+  <label class="bpm">BPM
+    <input id="bpm" type="number" min="40" max="240" value="120" inputmode="numeric">
+  </label>
+</header>
+
+<main>
+  <section class="empty" id="empty">
+    <p>Belum ada vocal.</p>
+    <p class="hint">Pilih file WAV atau MP3 yang sudah dipotong dan dirapikan di FL Studio, mulai dari bar 1.</p>
+    <label class="btn primary">Import vocal
+      <input id="file" type="file" accept="audio/*" hidden>
+    </label>
+  </section>
+
+  <section class="stage" id="stage" hidden>
+    <div class="fileinfo"><span id="fname"></span><span id="fdur"></span></div>
+    <div class="wavewrap" id="wavewrap">
+      <canvas id="wave"></canvas>
+      <div class="playhead" id="playhead"></div>
+    </div>
+    <div class="pos" id="pos">1 . 1</div>
+  </section>
+</main>
+
+<footer class="bar">
+  <button class="btn" id="stop" disabled>Stop</button>
+  <button class="btn primary" id="play" disabled>Play</button>
+  <label class="btn ghost">Ganti file
+    <input id="file2" type="file" accept="audio/*" hidden>
+  </label>
+</footer>
+
+<script src="app.js"></script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
