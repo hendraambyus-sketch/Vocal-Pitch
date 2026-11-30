@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14161a">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="google" content="notranslate">
 <title>Vocal Pitch</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -29,9 +29,22 @@
 
   <section class="stage" id="stage" hidden>
     <div class="fileinfo"><span id="fname"></span><span id="fdur"></span></div>
-    <div class="wavewrap" id="wavewrap">
-      <canvas id="wave"></canvas>
-      <div class="playhead" id="playhead"></div>
+    <div class="tools">
+      <button class="chip" id="modeBtn">Mode: Edit</button>
+      <button class="chip" id="del" disabled>Hapus nada</button>
+      <span class="sp"></span>
+      <button class="chip" id="zo">−</button>
+      <button class="chip" id="zi">+</button>
+    </div>
+    <div class="tl edit" id="tl">
+      <div class="inner">
+        <div class="keys" id="keys"></div>
+        <div class="cv" id="cv">
+          <canvas id="wave"></canvas>
+          <canvas id="roll"></canvas>
+          <div class="playhead" id="playhead"></div>
+        </div>
+      </div>
     </div>
     <div class="pos" id="pos">1 . 1</div>
   </section>
@@ -46,8 +59,5 @@
 </footer>
 
 <script src="app.js"></script>
-<script>
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-</script>
 </body>
 </html>
