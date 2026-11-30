@@ -48,3 +48,4 @@ main{flex:1;padding:16px;display:flex;flex-direction:column;justify-content:cent
 .btn.ghost{background:transparent;color:var(--muted)}
 .btn:disabled{opacity:.4}
 .btn:focus-visible,input:focus-visible{outline:2px solid var(--head);outline-offset:2px}
+[hidden]{display:none !important}
