@@ -49,3 +49,7 @@ main{flex:1;min-height:0;padding:12px;display:flex;flex-direction:column}
 .tools2 label{flex:1;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.85rem}
 .tools2 input[type=range]{flex:1;min-width:0;accent-color:var(--accent)}
 .tools2 select{padding:9px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:.9rem}
+
+.actions{flex-wrap:wrap}
+.hint-small{font-size:.75rem;color:var(--muted);min-width:0}
+#renderBtn{border-color:var(--accent)}

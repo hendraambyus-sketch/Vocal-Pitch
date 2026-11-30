@@ -1,5 +1,5 @@
-const CACHE = 'vocal-pitch-v2';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'pitch.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'vocal-pitch-v3';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'audio-engine.js', 'pitch.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));

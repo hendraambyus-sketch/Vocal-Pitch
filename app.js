@@ -11,6 +11,7 @@ let ctx = null, buffer = null, source = null, oscs = [];
 let startedAt = 0, endT = 0, raf = 0, playing = false;
 let pitch = null, lastBpm = 120, worker = null;
 let ppb = 80, notes = [], sel = null, nextId = 1, drag = null, editMode = true;
+let correctedBuffer = null, renderVersion = 0;
 
 const getBpm = () => Math.min(240, Math.max(40, Number(bpmEl.value) || 120));
 const beatSec = () => 60 / getBpm();
@@ -121,7 +122,7 @@ function drawRoll(W) {
 
 function drawCurve(g) {
   if (!pitch) return;
-  const bs = beatSec(), m = pitch.midi;
+  const bs = beatSec(), m = pitch.correctedMidi || pitch.midi;
   g.strokeStyle = '#ffd166'; g.lineWidth = 1.5; g.beginPath();
   let pen = false;
   for (let i = 0; i < m.length; i++) {
@@ -168,7 +169,10 @@ function analyze() {
   worker.onmessage = e => {
     pitch = e.data;
     notes = notes.filter(n => !n.auto).concat(segment(pitch));
+    correctedBuffer = null;
+    $('exportBtn').disabled = true;
     info.textContent = dur + ' · ' + notes.filter(n => n.auto).length + ' nada';
+    updateCorrectedCurve();
     drawRoll();
   };
   worker.onerror = () => { info.textContent = dur + ' · analisis gagal'; };
@@ -196,6 +200,7 @@ roll.addEventListener('pointerdown', e => {
   sel = n; delBtn.disabled = false;
   beep(n.midi);
   roll.setPointerCapture(e.pointerId);
+  invalidateRender();
   drawRoll();
 });
 
@@ -208,6 +213,7 @@ roll.addEventListener('pointermove', e => {
   } else {
     n.len = Math.max(SNAP, snap(p.beat - n.start));
   }
+  invalidateRender();
   drawRoll();
 });
 
@@ -219,7 +225,7 @@ delBtn.addEventListener('click', () => {
   if (!sel) return;
   notes = notes.filter(n => n !== sel);
   sel = null; delBtn.disabled = true;
-  drawRoll();
+  invalidateRender(); drawRoll();
 });
 
 $('modeBtn').addEventListener('click', e => {
@@ -241,7 +247,7 @@ async function loadFile(file) {
     alert('File tidak bisa dibaca. Coba export ulang sebagai WAV dari FL Studio.');
     return;
   }
-  notes = []; sel = null; delBtn.disabled = true; pitch = null; lastBpm = getBpm();
+  notes = []; sel = null; delBtn.disabled = true; pitch = null; correctedBuffer = null; renderVersion++; $('exportBtn').disabled = true; $('renderStatus').textContent = ''; lastBpm = getBpm();
   $('empty').hidden = true;
   $('stage').hidden = false;
   $('fname').textContent = file.name;
@@ -275,27 +281,13 @@ function tick() {
 function play() {
   if (!buffer) return;
   ensureCtx(); stop();
-  const bs = beatSec();
+  const audio = correctedBuffer || buffer;
   startedAt = ctx.currentTime + 0.05;
   source = ctx.createBufferSource();
-  source.buffer = buffer;
+  source.buffer = audio;
   source.connect(ctx.destination);
   source.start(startedAt);
-  endT = buffer.duration;
-  for (const n of notes) {
-    if (n.auto) continue;
-    const t0 = startedAt + n.start * bs, t1 = t0 + n.len * bs;
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.value = freq(n.midi);
-    g.gain.setValueAtTime(0, t0);
-    g.gain.linearRampToValueAtTime(0.18, t0 + 0.01);
-    g.gain.setValueAtTime(0.18, Math.max(t0 + 0.01, t1 - 0.03));
-    g.gain.linearRampToValueAtTime(0, t1);
-    o.connect(g).connect(ctx.destination);
-    o.start(t0); o.stop(t1 + 0.02);
-    oscs.push(o);
-    endT = Math.max(endT, n.start * bs + n.len * bs);
-  }
+  endT = audio.duration;
   playing = true;
   stopBtn.disabled = false;
   tick();
@@ -312,6 +304,89 @@ function stop() {
   tl.scrollLeft = 0;
 }
 
+function updateCorrectedCurve() {
+  if (!pitch) return;
+  const strength = Number($('amt').value) / 100;
+  const flat = Number($('flat').value) / 100;
+  const target = VocalPitchEngine.makeTargetFrames(pitch, notes, getBpm(), strength, flat);
+  pitch.correctedMidi = target;
+  drawRoll();
+}
+
+function renderCorrection() {
+  if (!buffer || !pitch) return;
+  stop();
+  const version = ++renderVersion;
+  const status = $('renderStatus');
+  status.textContent = 'Memproses audio...';
+  $('renderBtn').disabled = true;
+  // Yield once so the interface can display the processing state before CPU work begins.
+  requestAnimationFrame(() => {
+    try {
+      const channels = VocalPitchEngine.render(buffer, pitch, notes, getBpm(), Number($('amt').value), Number($('flat').value));
+      if (version !== renderVersion) return;
+      correctedBuffer = ctx.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
+      channels.forEach((data, i) => correctedBuffer.copyToChannel(data, i));
+      updateCorrectedCurve();
+      $('exportBtn').disabled = false;
+      status.textContent = 'Koreksi siap diputar dan diekspor.';
+    } catch (err) {
+      console.error(err);
+      status.textContent = 'Render gagal: ' + err.message;
+    } finally {
+      $('renderBtn').disabled = false;
+    }
+  });
+}
+
+function exportWav() {
+  if (!correctedBuffer) return;
+  const b = correctedBuffer, channels = b.numberOfChannels, frames = b.length;
+  const bytes = 44 + frames * channels * 2;
+  const ab = new ArrayBuffer(bytes), view = new DataView(ab);
+  const write = (offset, text) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
+  write(0, 'RIFF'); view.setUint32(4, bytes - 8, true); write(8, 'WAVE'); write(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+  view.setUint32(24, b.sampleRate, true); view.setUint32(28, b.sampleRate * channels * 2, true);
+  view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true); write(36, 'data'); view.setUint32(40, bytes - 44, true);
+  let offset = 44;
+  for (let i = 0; i < frames; i++) for (let ch = 0; ch < channels; ch++) {
+    const s = Math.max(-1, Math.min(1, b.getChannelData(ch)[i]));
+    view.setInt16(offset, s < 0 ? s * 32768 : s * 32767, true); offset += 2;
+  }
+  const url = URL.createObjectURL(new Blob([ab], {type:'audio/wav'}));
+  const a = document.createElement('a'); a.href = url; a.download = 'vocal-pitch-corrected.wav'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function invalidateRender() {
+  correctedBuffer = null;
+  $('exportBtn').disabled = true;
+  $('renderStatus').textContent = 'Perubahan belum di-render.';
+  if (pitch) updateCorrectedCurve();
+}
+
+$('renderBtn').addEventListener('click', renderCorrection);
+$('exportBtn').addEventListener('click', exportWav);
+$('amt').addEventListener('input', invalidateRender);
+$('flat').addEventListener('input', invalidateRender);
+$('snapBtn').addEventListener('click', () => {
+  const root = Number($('root').value), scale = $('scale').value;
+  const intervals = scale === 'maj' ? [0,2,4,5,7,9,11] : scale === 'min' ? [0,2,3,5,7,8,10] : [0,1,2,3,4,5,6,7,8,9,10,11];
+  for (const n of notes) {
+    const candidates = [];
+    for (let m = MIN; m <= MAX; m++) if (intervals.includes((m - root + 12) % 12)) candidates.push(m);
+    n.midi = candidates.reduce((best, m) => Math.abs(m - n.midi) < Math.abs(best - n.midi) ? m : best, candidates[0]);
+  }
+  invalidateRender(); drawRoll();
+});
+$('resetBtn').addEventListener('click', () => {
+  if (!pitch) return;
+  notes = segment(pitch);
+  $('amt').value = 100; $('flat').value = 0;
+  invalidateRender(); drawRoll();
+});
+
 $('file').addEventListener('change', e => loadFile(e.target.files[0]));
 $('file2').addEventListener('change', e => loadFile(e.target.files[0]));
 playBtn.addEventListener('click', play);
@@ -321,4 +396,5 @@ bpmEl.addEventListener('change', () => {
   const r = getBpm() / lastBpm; lastBpm = getBpm();
   for (const n of notes) if (n.auto) { n.start *= r; n.len *= r; }
   layout();
+  invalidateRender();
 });
